@@ -40,6 +40,16 @@ export function normalizeHandle(raw: string): string {
   return raw.trim().replace(/^@/, "").toLowerCase();
 }
 
+// True when a (normalized) handle has a shape that could ever have been
+// claimed. Format only, not the reserved list, so a lookup never hides a
+// page; anything else (e.g. "__x__", which Firestore refuses as a doc id)
+// is simply not found without asking Firestore.
+export function isHandleShaped(handle: string): boolean {
+  return new RegExp(`^[a-z][a-z0-9_]{${HANDLE_MIN - 1},${HANDLE_MAX - 1}}$`).test(
+    handle,
+  );
+}
+
 export function validateHandle(handle: string): HandleValidation {
   if (handle.length < HANDLE_MIN) {
     return {

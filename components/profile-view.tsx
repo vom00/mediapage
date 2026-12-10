@@ -20,6 +20,7 @@ import { RollingNumber } from "@/components/rolling-number";
 import { ShelfRow } from "@/components/shelf-row";
 import { CATEGORY_LABELS, CATEGORY_ORDER } from "@/lib/categories";
 import { db } from "@/lib/firebase/client";
+import { isHandleShaped, normalizeHandle } from "@/lib/handles";
 import { resolveHandle } from "@/lib/profile";
 import { WATCHLIST } from "@/lib/shelves";
 import type { ProfileLayout, UserProfile } from "@/lib/types";
@@ -30,12 +31,15 @@ const LAYOUT_STORAGE_KEY = "mediapage:profile-layout";
 
 type ViewState =
   | { kind: "loading" }
-  | { kind: "notFound" }
+  // `taken`: the handle exists but its page isn't served (deactivated),
+  // so it must not be offered as claimable.
+  | { kind: "notFound"; taken?: boolean }
+  | { kind: "error" }
   | { kind: "private"; uid: string }
   | { kind: "ready"; uid: string; profile: UserProfile };
 
 export function ProfileView({ handle }: { handle: string }) {
-  const { user } = useAuth();
+  const { user, status } = useAuth();
   const [state, setState] = useState<ViewState>({ kind: "loading" });
   // Tagged with the profile they belong to, so a number only rolls when
   // this profile's own count changes, never on arrival or between profiles.
@@ -51,8 +55,13 @@ export function ProfileView({ handle }: { handle: string }) {
   // loading skeleton — so there is no hydration mismatch.
   const [layout, setLayout] = useState<ProfileLayout>(() => {
     if (typeof window === "undefined") return "stacked";
-    const saved = localStorage.getItem(LAYOUT_STORAGE_KEY);
-    return saved === "grid" || saved === "stacked" ? saved : "stacked";
+    try {
+      const saved = localStorage.getItem(LAYOUT_STORAGE_KEY);
+      return saved === "grid" || saved === "stacked" ? saved : "stacked";
+    } catch {
+      // Storage blocked (e.g. Safari with cookies off) throws on read.
+      return "stacked";
+    }
   });
 
   const loadCounts = useCallback(async (uid: string) => {
@@ -60,10 +69,13 @@ export function ProfileView({ handle }: { handle: string }) {
     // they are readable only by their two parties anyway.
     const follows = collection(db, "follows");
     const approved = where("approved", "==", true);
-    const [followers, following] = await Promise.all([
+    const result = await Promise.all([
       getCountFromServer(query(follows, where("followedUid", "==", uid), approved)),
       getCountFromServer(query(follows, where("followerUid", "==", uid), approved)),
-    ]);
+    ]).catch(() => null);
+    // On failure leave the placeholders rather than claim "0 followers".
+    if (!result) return;
+    const [followers, following] = result;
     setCounts({
       uid,
       followers: followers.data().count,
@@ -71,10 +83,23 @@ export function ProfileView({ handle }: { handle: string }) {
     });
   }, []);
 
+  // A handle that could never be claimed (bad characters, or an id
+  // Firestore rejects, like __x__) is simply not found: no lookup.
+  const shaped = isHandleShaped(normalizeHandle(handle));
+
   useEffect(() => {
+    // Wait for auth: loading as a signed-out visitor first would flash
+    // "followers-only" at the owner and their approved followers.
+    if (!shaped || status === "loading") return;
     let cancelled = false;
     async function load() {
-      const uid = await resolveHandle(db, handle);
+      let uid: string | null;
+      try {
+        uid = await resolveHandle(db, handle);
+      } catch {
+        if (!cancelled) setState({ kind: "error" });
+        return;
+      }
       if (cancelled) return;
       if (!uid) {
         setState({ kind: "notFound" });
@@ -93,7 +118,7 @@ export function ProfileView({ handle }: { handle: string }) {
       }
       if (cancelled) return;
       if (!profile || profile.deleted) {
-        setState({ kind: "notFound" });
+        setState({ kind: "notFound", taken: true });
         return;
       }
       setState({ kind: "ready", uid, profile });
@@ -104,7 +129,32 @@ export function ProfileView({ handle }: { handle: string }) {
       cancelled = true;
     };
     // Re-resolve after sign-in changes: a follower gains access.
-  }, [handle, loadCounts, user]);
+  }, [handle, shaped, status, loadCounts, user]);
+
+  if (!shaped || state.kind === "notFound") {
+    const claimable = shaped && !(state.kind === "notFound" && state.taken);
+    return (
+      <div className="max-w-xl">
+        <h1 className="text-5xl font-medium leading-[1] sm:text-6xl">
+          Nothing on this shelf
+        </h1>
+        {claimable ? (
+          <>
+            <p className="mt-5 text-lg text-ink-muted">
+              Nobody has claimed @{handle} yet. It could be yours.
+            </p>
+            <Link href="/login" className="btn btn-primary mt-8">
+              Claim your page
+            </Link>
+          </>
+        ) : (
+          <p className="mt-5 text-lg text-ink-muted">
+            This page isn&apos;t available.
+          </p>
+        )}
+      </div>
+    );
+  }
 
   if (state.kind === "loading") {
     return (
@@ -123,18 +173,16 @@ export function ProfileView({ handle }: { handle: string }) {
     );
   }
 
-  if (state.kind === "notFound") {
+  if (state.kind === "error") {
     return (
-      <div className="max-w-xl">
+      <div role="alert" className="max-w-xl">
         <h1 className="text-5xl font-medium leading-[1] sm:text-6xl">
-          Nothing on this shelf
+          This page didn&apos;t load
         </h1>
         <p className="mt-5 text-lg text-ink-muted">
-          Nobody has claimed @{handle} yet. It could be yours.
+          Something went wrong fetching @{handle}. Check your connection and
+          reload the page.
         </p>
-        <Link href="/login" className="btn btn-primary mt-8">
-          Claim your page
-        </Link>
       </div>
     );
   }
@@ -150,11 +198,18 @@ export function ProfileView({ handle }: { handle: string }) {
           and once they approve you, their shelves open up.
         </p>
         <div className="mt-8">
-          <FollowButton
-            targetUid={state.uid}
-            targetIsPublic={false}
-            variant="glass"
-          />
+          {user ? (
+            <FollowButton
+              targetUid={state.uid}
+              targetIsPublic={false}
+              variant="glass"
+            />
+          ) : (
+            // The follow button renders nothing when signed out.
+            <Link href="/login" className="btn btn-primary">
+              Log in to request
+            </Link>
+          )}
         </div>
       </div>
     );
@@ -202,7 +257,7 @@ export function ProfileView({ handle }: { handle: string }) {
                 >
                   <span className="link">
                     <span className="font-label text-ink">
-                      {own ? <RollingNumber key={uid} value={own.followers} /> : 0}
+                      {own ? <RollingNumber key={uid} value={own.followers} /> : "–"}
                     </span>{" "}
                     followers
                   </span>
@@ -213,7 +268,7 @@ export function ProfileView({ handle }: { handle: string }) {
                 >
                   <span className="link">
                     <span className="font-label text-ink">
-                      {own ? <RollingNumber key={uid} value={own.following} /> : 0}
+                      {own ? <RollingNumber key={uid} value={own.following} /> : "–"}
                     </span>{" "}
                     following
                   </span>

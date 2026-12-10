@@ -11,6 +11,7 @@ import type { RecommendationDoc } from "@/lib/recommendations";
 export function HomeFeed() {
   const { user, profile } = useAuth();
   const [feed, setFeed] = useState<RecommendationDoc[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -19,12 +20,16 @@ export function HomeFeed() {
       // Hydrated profiles rather than raw edge uids: deactivated
       // accounts drop out here, so their recommendations stay hidden
       // from feeds, as the deactivation screen promises.
-      const followed = await fetchFollowing(db, user!.uid);
-      const items = await fetchFeed(
-        db,
-        followed.map((p) => p.uid),
-      );
-      if (!cancelled) setFeed(items);
+      try {
+        const followed = await fetchFollowing(db, user!.uid);
+        const items = await fetchFeed(
+          db,
+          followed.map((p) => p.uid),
+        );
+        if (!cancelled) setFeed(items);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
     }
     void load();
     return () => {
@@ -40,7 +45,12 @@ export function HomeFeed() {
         </span>
       </h1>
 
-      {feed === null ? (
+      {failed ? (
+        <p role="alert" className="mt-12 max-w-xl text-ink-muted">
+          Your feed didn&apos;t load. Check your connection and reload the
+          page.
+        </p>
+      ) : feed === null ? (
         <div aria-hidden="true" className="mt-12 flex flex-col gap-6">
           <div className="skeleton h-72 w-full rounded-[var(--radius-lg)]" />
           <div className="skeleton h-72 w-full rounded-[var(--radius-lg)]" />

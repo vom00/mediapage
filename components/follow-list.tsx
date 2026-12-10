@@ -6,6 +6,7 @@ import { Avatar } from "@/components/avatar";
 import { FollowButton } from "@/components/follow-button";
 import { db } from "@/lib/firebase/client";
 import { fetchFollowers, fetchFollowing } from "@/lib/follows";
+import { isHandleShaped, normalizeHandle } from "@/lib/handles";
 import { resolveHandle } from "@/lib/profile";
 import type { UserProfile } from "@/lib/types";
 
@@ -74,27 +75,36 @@ export function FollowList({
 }) {
   const [people, setPeople] = useState<UserProfile[] | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  // A handle that could never be claimed is not found, with no lookup.
+  const shaped = isHandleShaped(normalizeHandle(handle));
 
   useEffect(() => {
+    if (!shaped) return;
     let cancelled = false;
     async function load() {
-      const uid = await resolveHandle(db, handle);
-      if (cancelled) return;
-      if (!uid) {
-        setNotFound(true);
-        return;
+      try {
+        const uid = await resolveHandle(db, handle);
+        if (cancelled) return;
+        if (!uid) {
+          setNotFound(true);
+          return;
+        }
+        const list =
+          kind === "followers"
+            ? await fetchFollowers(db, uid)
+            : await fetchFollowing(db, uid);
+        if (!cancelled) setPeople(list);
+      } catch {
+        if (!cancelled) setFailed(true);
       }
-      const list =
-        kind === "followers"
-          ? await fetchFollowers(db, uid)
-          : await fetchFollowing(db, uid);
-      if (!cancelled) setPeople(list);
     }
     void load();
     return () => {
       cancelled = true;
     };
-  }, [handle, kind]);
+  }, [handle, kind, shaped]);
 
   const title = kind === "followers" ? "Followers" : "Following";
 
@@ -118,8 +128,12 @@ export function FollowList({
         className="enter-up mt-8 max-w-3xl sm:mt-12"
         style={{ "--enter-i": 1 } as React.CSSProperties}
       >
-        {notFound ? (
+        {notFound || !shaped ? (
           <p className="text-ink-muted">Nobody has claimed @{handle} yet.</p>
+        ) : failed ? (
+          <p role="alert" className="text-ink-muted">
+            This list didn&apos;t load. Check your connection and reload.
+          </p>
         ) : people === null ? (
           <PersonRowSkeletons />
         ) : people.length === 0 ? (

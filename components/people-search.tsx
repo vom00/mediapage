@@ -69,6 +69,10 @@ export function PeopleSearch() {
         </p>
       ) : status === "pending" ? (
         <PersonRowSkeletons count={2} />
+      ) : status === "error" ? (
+        <p role="alert" className="max-w-md text-ink-muted">
+          Search failed. Try again.
+        </p>
       ) : people.length === 0 ? (
         <p className="max-w-md text-ink-muted">
           No one by that handle yet. Try a different start.
