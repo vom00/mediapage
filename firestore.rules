@@ -39,6 +39,31 @@ service cloud.firestore {
         && (!('layout' in data) || data.layout in ['stacked', 'grid']);
     }
 
+    // A stored media item must look like what the search API returns:
+    // known keys only, bounded sizes, and http(s) (or app-relative)
+    // URLs — so a hand-rolled write can't smuggle megabytes of junk, a
+    // tracking pixel, or a javascript: link into every viewer's browser.
+    // (matches() is a full-string match in rules.)
+    function validMediaItem(item) {
+      return item is map
+        && item.keys().hasOnly(['id', 'source', 'sourceId', 'category', 'title',
+          'subtitle', 'year', 'imageUrl', 'synopsis', 'genres', 'sourceUrl'])
+        && item.id is string && item.id.size() >= 1 && item.id.size() <= 130
+        && item.source is string && item.source.size() <= 30
+        && item.sourceId is string && item.sourceId.size() <= 100
+        && item.category in ['movie', 'shows', 'music', 'game', 'book']
+        && item.title is string && item.title.size() >= 1 && item.title.size() <= 500
+        && item.imageUrl is string && item.imageUrl.size() <= 2000
+        && item.imageUrl.matches('(https?://|/).+')
+        && (!('subtitle' in item) || (item.subtitle is string && item.subtitle.size() <= 500))
+        && (!('year' in item) || item.year is number)
+        && (!('synopsis' in item) || (item.synopsis is string && item.synopsis.size() <= 5000))
+        && (!('genres' in item) || (item.genres is list && item.genres.size() <= 20))
+        && (!('sourceUrl' in item) || (item.sourceUrl is string
+          && item.sourceUrl.size() <= 2000
+          && item.sourceUrl.matches('https?://.+')));
+    }
+
     // Read access to a private profile requires an *approved* follow
     // edge. A follower cannot self-approve (see the follows rules), so
     // mere existence of the edge is not enough — this closes the
@@ -122,7 +147,22 @@ service cloud.firestore {
         && request.resource.data.uid == uid
         && request.resource.data.category == category
         && request.resource.data.picks is list
-        && request.resource.data.picks.size() <= 100;
+        && request.resource.data.picks.size() <= 100
+        && (
+          // Reorder and remove never grow the list; they only move or
+          // drop items that are already stored.
+          (resource != null
+            && request.resource.data.picks.size() <= resource.data.get('picks', []).size())
+          // An append (addPick) puts the new item last, and it must look
+          // like a search result, so a hand-rolled write can't plant a
+          // malformed pick (which would break the profile for every
+          // visitor) or a tracking-pixel URL. Rules can't loop over the
+          // list, so this checks the newest item only; the profile also
+          // skips malformed picks when it renders (lib/shelves.ts
+          // readPicks).
+          || request.resource.data.picks.size() == 0
+          || validMediaItem(request.resource.data.picks[request.resource.data.picks.size() - 1])
+        );
       allow delete: if isOwner(uid);
     }
 
@@ -240,31 +280,6 @@ service cloud.firestore {
     function authorIsSelf(a) {
       return a.handle == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.handle
         && a.displayName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName;
-    }
-
-    // A stored media item must look like what the search API returns:
-    // known keys only, bounded sizes, and http(s) (or app-relative)
-    // URLs — so a hand-rolled write can't smuggle megabytes of junk, a
-    // tracking pixel, or a javascript: link into every viewer's browser.
-    // (matches() is a full-string match in rules.)
-    function validMediaItem(item) {
-      return item is map
-        && item.keys().hasOnly(['id', 'source', 'sourceId', 'category', 'title',
-          'subtitle', 'year', 'imageUrl', 'synopsis', 'genres', 'sourceUrl'])
-        && item.id is string && item.id.size() >= 1 && item.id.size() <= 130
-        && item.source is string && item.source.size() <= 30
-        && item.sourceId is string && item.sourceId.size() <= 100
-        && item.category in ['movie', 'shows', 'music', 'game', 'book']
-        && item.title is string && item.title.size() >= 1 && item.title.size() <= 500
-        && item.imageUrl is string && item.imageUrl.size() <= 2000
-        && item.imageUrl.matches('(https?://|/).+')
-        && (!('subtitle' in item) || (item.subtitle is string && item.subtitle.size() <= 500))
-        && (!('year' in item) || item.year is number)
-        && (!('synopsis' in item) || (item.synopsis is string && item.synopsis.size() <= 5000))
-        && (!('genres' in item) || (item.genres is list && item.genres.size() <= 20))
-        && (!('sourceUrl' in item) || (item.sourceUrl is string
-          && item.sourceUrl.size() <= 2000
-          && item.sourceUrl.matches('https?://.+')));
     }
 
     // Recommendations are intentionally world-readable, by product

@@ -11,6 +11,8 @@ import { db } from "@/lib/firebase/client";
 import { PIECE_ASPECT } from "@/lib/shelf-piece";
 import {
   movePick,
+  pickKey,
+  readPicks,
   removePick,
   setShelfPicks,
   SHELF_PREVIEW_COUNT,
@@ -57,20 +59,23 @@ export function ShelfRow({
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const dragFrom = useRef<number | null>(null);
-  const caseRef = useShelfMotion(picks.map((p) => p.id).join("|"));
+  const caseRef = useShelfMotion(picks.map(pickKey).join("|"));
 
   useEffect(() => {
     return onSnapshot(
       doc(db, "users", uid, "shelves", shelfKey),
       (snap) => {
         setPicks(
-          snap.exists() ? ((snap.data() as { picks?: MediaItem[] }).picks ?? []) : [],
+          snap.exists() ? readPicks((snap.data() as { picks?: unknown }).picks) : [],
         );
         setLoaded(true);
       },
       // Access revoked mid-view (e.g. the owner went followers-only):
       // clear rather than keep showing shelves we can no longer read.
-      () => setPicks([]),
+      () => {
+        setPicks([]);
+        setLoaded(true);
+      },
     );
   }, [uid, shelfKey]);
 
@@ -89,7 +94,7 @@ export function ShelfRow({
   async function handleRemove(item: MediaItem) {
     setError(null);
     try {
-      await removePick(db, uid, shelfKey, item.id);
+      await removePick(db, uid, shelfKey, item.id, item.category);
     } catch {
       setError("That change didn't save. Try again.");
     }
@@ -141,7 +146,7 @@ export function ShelfRow({
             </Link>
           ) : null}
           <p className="chip font-label">
-            {loaded ? <RollingNumber value={picks.length} /> : 0}
+            {loaded ? <RollingNumber value={picks.length} /> : "–"}
           </p>
         </div>
       </div>
@@ -159,7 +164,7 @@ export function ShelfRow({
       >
         {visible.map((item, index) => (
           <li
-            key={item.id}
+            key={pickKey(item)}
             className="flex w-40 shrink-0 flex-col sm:w-auto"
             draggable={isOwner}
             onDragStart={() => {
@@ -177,7 +182,7 @@ export function ShelfRow({
             <div className="shelf-bay">
               <div
                 data-testid="shelf-case"
-                ref={caseRef(item.id)}
+                ref={caseRef(pickKey(item))}
                 className={`shelf-case relative w-full ${aspect}`}
               >
                 {mixed ? (
