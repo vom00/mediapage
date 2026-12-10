@@ -2,7 +2,7 @@
 
 import type { MotionValue } from "motion/react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { Component, useCallback, useEffect, useState } from "react";
 
 // The stage behind the walk: a static poster of the room that is in
 // the server HTML (so nothing waits on WebGL), with the live canvas
@@ -13,6 +13,28 @@ import { useCallback, useEffect, useState } from "react";
 const RoomCanvas = dynamic(() => import("./room-canvas"), { ssr: false });
 
 type Mode = "poster" | "loading" | "live";
+
+// If the canvas chunk or a model (/models/*.glb) fails to load, React
+// Three Fiber re-throws the error into this tree. Catch it here and drop
+// back to the poster instead of crashing the whole landing page.
+class CanvasBoundary extends Component<
+  { onError: () => void; children: React.ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    this.props.onError();
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 function hasWebGL() {
   try {
@@ -94,7 +116,9 @@ export function RoomScene({
       </picture>
       {mode !== "poster" && (
         <div className="room-canvas">
-          <RoomCanvas progress={progress} lite={lite} active={active} playing={playing} onReady={onReady} onLost={onLost} />
+          <CanvasBoundary onError={onLost}>
+            <RoomCanvas progress={progress} lite={lite} active={active} playing={playing} onReady={onReady} onLost={onLost} />
+          </CanvasBoundary>
         </div>
       )}
     </div>
