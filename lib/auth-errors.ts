@@ -13,6 +13,14 @@ const MESSAGES: Record<string, string> = {
   "auth/too-many-requests":
     "Too many attempts. Wait a few minutes and try again.",
   "auth/popup-closed-by-user": "The sign-in window was closed before finishing.",
+  "auth/cancelled-popup-request":
+    "The sign-in window was closed before finishing.",
+  "auth/popup-blocked":
+    "Your browser blocked the sign-in window. Allow pop-ups for this site and try again.",
+  "auth/missing-password": "Enter your password.",
+  "auth/missing-email": "Enter your email address.",
+  "auth/account-exists-with-different-credential":
+    "That email already has an account with another sign-in method. Log in that way instead.",
   "auth/network-request-failed":
     "Couldn't reach the server. Check your connection and try again.",
 };
