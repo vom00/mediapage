@@ -15,7 +15,17 @@ export function AccountMenu() {
     return <div aria-hidden="true" className="h-11 w-24" />;
   }
 
-  if (status === "signedOut" || status === "needsOnboarding") {
+  // Signed in but no page yet (onboarding): offer the way out, since
+  // "Log in" would only bounce back to /onboarding.
+  if (status === "needsOnboarding") {
+    return (
+      <button type="button" onClick={() => void signOut(auth)} className="btn">
+        Sign out
+      </button>
+    );
+  }
+
+  if (status === "signedOut") {
     return (
       <Link href="/login" className="btn">
         Log in
