@@ -7,6 +7,7 @@ import {
   PLACEHOLDER_COVER,
   SourceConfigError,
   SourceUpstreamError,
+  UPSTREAM_TIMEOUT_MS,
   type SearchPage,
 } from "@/lib/sources/types";
 
@@ -149,7 +150,10 @@ async function tmdbSearch<T>(
   url.searchParams.set("page", String(page));
   url.searchParams.set("include_adult", "false");
 
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await fetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new SourceUpstreamError("TMDB", response.status);
   }

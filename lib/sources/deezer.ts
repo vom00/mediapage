@@ -7,6 +7,7 @@ import type { MediaItem } from "@/lib/types";
 import {
   PLACEHOLDER_COVER,
   SourceUpstreamError,
+  UPSTREAM_TIMEOUT_MS,
   type SearchPage,
 } from "@/lib/sources/types";
 
@@ -51,7 +52,10 @@ export async function searchMusic(
   url.searchParams.set("limit", String(PAGE_SIZE));
   url.searchParams.set("index", String((page - 1) * PAGE_SIZE));
 
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await fetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new SourceUpstreamError("Deezer", response.status);
   }

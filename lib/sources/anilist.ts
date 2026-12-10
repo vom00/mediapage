@@ -7,6 +7,7 @@ import type { MediaCategory, MediaItem } from "@/lib/types";
 import {
   PLACEHOLDER_COVER,
   SourceUpstreamError,
+  UPSTREAM_TIMEOUT_MS,
   type SearchPage,
 } from "@/lib/sources/types";
 
@@ -117,6 +118,7 @@ async function searchAnilist(
       variables: { search: query, page, type },
     }),
     cache: "no-store",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   if (!response.ok) {
     throw new SourceUpstreamError("AniList", response.status);
@@ -144,7 +146,10 @@ async function searchJikan(
   url.searchParams.set("q", query);
   url.searchParams.set("page", String(page));
   url.searchParams.set("limit", "20");
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await fetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new SourceUpstreamError("Jikan", response.status);
   }
