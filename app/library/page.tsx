@@ -10,9 +10,12 @@ export const metadata: Metadata = {
 export default async function LibraryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{ category?: string | string[]; q?: string | string[] }>;
 }) {
-  const { category } = await searchParams;
+  const params = await searchParams;
+  // A repeated param arrives as an array; take the first.
+  const category = [params.category].flat()[0];
+  const q = [params.q].flat()[0];
   const initialCategory: MediaCategory | undefined =
     category && isMediaCategory(category) ? category : undefined;
   return (
@@ -23,7 +26,10 @@ export default async function LibraryPage({
         </span>
       </h1>
       <div className="mt-8 sm:mt-12">
-        <LibrarySearch initialCategory={initialCategory} />
+        <LibrarySearch
+          initialCategory={initialCategory}
+          initialQuery={q?.slice(0, 100) ?? ""}
+        />
       </div>
     </div>
   );
