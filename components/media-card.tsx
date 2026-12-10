@@ -28,6 +28,10 @@ function coverAlt(item: MediaItem): string {
 export const CARD_INFO_HEIGHT = "h-[4.5rem]";
 
 export function MediaCard({ item }: { item: MediaItem }) {
+  // e.g. an artist Deezer gives no album count for has no facts at all.
+  const facts = [item.year, item.subtitle ?? item.genres?.[0]]
+    .filter(Boolean)
+    .join(" · ");
   // Hover styles respond to the card itself and to a wrapping
   // `.group` (the library wraps cards with an overlay button that
   // would otherwise swallow :hover). The cover is the colour on the
@@ -44,11 +48,11 @@ export function MediaCard({ item }: { item: MediaItem }) {
         <h3 className="line-clamp-2 text-[0.9375rem] font-medium leading-5 tracking-tight text-ink">
           {item.title}
         </h3>
-        <p className="min-h-4 truncate font-label text-xs text-ink-muted">
-          {[item.year, item.subtitle ?? item.genres?.[0]]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
+        {facts ? (
+          <p className="min-h-4 truncate font-label text-xs text-ink-muted">
+            {facts}
+          </p>
+        ) : null}
       </div>
     </article>
   );

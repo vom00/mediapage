@@ -1,5 +1,6 @@
 "use client";
 
+import { signOut } from "firebase/auth";
 import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import {
@@ -10,7 +11,7 @@ import {
   labelClass,
 } from "@/components/form-field";
 import { validateAvatarFile } from "@/lib/avatar";
-import { db } from "@/lib/firebase/client";
+import { auth, db } from "@/lib/firebase/client";
 import { normalizeHandle, validateHandle } from "@/lib/handles";
 import { cropToDataUrl } from "@/lib/image";
 import { claimProfile } from "@/lib/profile";
@@ -188,6 +189,18 @@ export function OnboardingForm() {
           Finish
         </button>
       </form>
+
+      <p className="mt-6 text-sm text-ink-muted">
+        {user?.email ? <>Signed in as {user.email}. </> : null}
+        Wrong account?{" "}
+        <button
+          type="button"
+          onClick={() => void signOut(auth)}
+          className="link text-ink"
+        >
+          Sign out
+        </button>
+      </p>
     </div>
   );
 }

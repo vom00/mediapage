@@ -5,6 +5,7 @@ import {
   setDoc,
   type Firestore,
 } from "firebase/firestore";
+import { PLACEHOLDER_COVER } from "@/lib/sources/types";
 import type { MediaCategory, MediaItem } from "@/lib/types";
 
 // A shelf is keyed by one of the five media categories or by the
@@ -39,6 +40,56 @@ export class DuplicatePickError extends Error {
   }
 }
 
+// Identity of a pick on a shelf. Ids alone are not enough: TMDB movie
+// and TV ids (and MyAnimeList anime and manga ids) share one number
+// space, so `tmdb:1396` can name a film and a show. The category tells
+// them apart, for picks saved before this change as well as new ones.
+export function pickKey(item: Pick<MediaItem, "id" | "category">): string {
+  return `${item.category}:${item.id}`;
+}
+
+// Picks as read from a shelf doc, made safe to render. The rules only
+// check that `picks` is a list, so one hand-written malformed entry
+// would otherwise crash the profile for every visitor: drop entries
+// without a usable id, title and category, swap an unusable cover for
+// the placeholder, and keep only the first of any duplicate.
+export function readPicks(raw: unknown): MediaItem[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const picks: MediaItem[] = [];
+  for (const entry of raw as unknown[]) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Partial<Record<keyof MediaItem, unknown>>;
+    if (
+      typeof item.id !== "string" ||
+      !item.id ||
+      typeof item.title !== "string" ||
+      !item.title ||
+      typeof item.category !== "string"
+    ) {
+      continue;
+    }
+    const clean = { ...(entry as MediaItem) };
+    if (
+      typeof clean.imageUrl !== "string" ||
+      !/^(https?:\/\/|\/)./.test(clean.imageUrl)
+    ) {
+      clean.imageUrl = PLACEHOLDER_COVER;
+    }
+    if (clean.year !== undefined && typeof clean.year !== "number") {
+      delete clean.year;
+    }
+    if (clean.subtitle !== undefined && typeof clean.subtitle !== "string") {
+      delete clean.subtitle;
+    }
+    const key = pickKey(clean);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    picks.push(clean);
+  }
+  return picks;
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
@@ -66,6 +117,13 @@ export function sanitizeMediaItem(item: MediaItem): MediaItem {
       delete clean[key];
     }
   }
+  // Stay inside the rules' bounds (validMediaItem): AniList and Jikan
+  // synopses can run past 5000 characters, and an over-long field turns
+  // a recommendation into "Missing or insufficient permissions."
+  if (clean.synopsis) clean.synopsis = clean.synopsis.slice(0, 5000);
+  if (clean.subtitle) clean.subtitle = clean.subtitle.slice(0, 500);
+  clean.title = clean.title.slice(0, 500);
+  if (clean.genres) clean.genres = clean.genres.slice(0, 20);
   return clean;
 }
 
@@ -99,7 +157,7 @@ export async function addPick(
     const picks = snap.exists()
       ? ((snap.data() as { picks?: MediaItem[] }).picks ?? [])
       : [];
-    if (picks.some((p) => p.id === item.id)) {
+    if (picks.some((p) => pickKey(p) === pickKey(item))) {
       throw new DuplicatePickError(item.title);
     }
     if (picks.length >= SHELF_CAPACITY) {
@@ -129,17 +187,23 @@ export async function setShelfPicks(
   });
 }
 
+// Pass the item's category too wherever it is known: on the mixed
+// watchlist a movie and a show can share an id (see pickKey).
 export async function removePick(
   db: Firestore,
   uid: string,
   shelf: ShelfKey,
   itemId: string,
+  category?: MediaCategory,
 ): Promise<void> {
   const picks = await getShelfPicks(db, uid, shelf);
   await setShelfPicks(
     db,
     uid,
     shelf,
-    picks.filter((p) => p.id !== itemId),
+    picks.filter(
+      (p) =>
+        !(p.id === itemId && (category === undefined || p.category === category)),
+    ),
   );
 }

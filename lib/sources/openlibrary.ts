@@ -5,6 +5,7 @@ import type { MediaItem } from "@/lib/types";
 import {
   PLACEHOLDER_COVER,
   SourceUpstreamError,
+  UPSTREAM_TIMEOUT_MS,
   type SearchPage,
 } from "@/lib/sources/types";
 
@@ -53,7 +54,10 @@ export async function searchBooks(
     "key,title,author_name,first_publish_year,cover_i",
   );
 
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await fetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new SourceUpstreamError("Open Library", response.status);
   }

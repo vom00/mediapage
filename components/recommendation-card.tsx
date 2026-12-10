@@ -18,6 +18,8 @@ import {
 } from "@/lib/recommendations";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { useAvatarUrl } from "@/lib/use-avatar";
+import { useLiveHandle } from "@/lib/use-live-handle";
+import { writeErrorMessage } from "@/lib/write-errors";
 
 // Quiet icon buttons with 44px targets.
 const iconButtonClass = "btn btn-quiet size-11 shrink-0 px-0";
@@ -54,6 +56,21 @@ function ByAvatar({ rec }: { rec: RecommendationDoc }) {
       name={rec.author.displayName}
       className="size-6 shrink-0 rounded-full border border-edge bg-surface-raised text-xs"
     />
+  );
+}
+
+// "@handle" for a stamped author, resolved to their current handle so a
+// handle change doesn't leave the byline pointing at the old one.
+function LiveHandle({ uid, stamped }: { uid: string; stamped: string }) {
+  return <>@{useLiveHandle(uid, stamped)}</>;
+}
+
+function ByLink({ rec }: { rec: RecommendationDoc }) {
+  const handle = useLiveHandle(rec.uid, rec.author.handle);
+  return (
+    <Link href={`/u/${handle}`} className="link text-ink">
+      @{handle}
+    </Link>
   );
 }
 
@@ -127,7 +144,7 @@ export function RecommendationCard({ rec }: { rec: RecommendationDoc }) {
       setBody("");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Something went wrong. Try again.",
+        writeErrorMessage(err),
       );
     } finally {
       setBusy(false);
@@ -156,12 +173,7 @@ export function RecommendationCard({ rec }: { rec: RecommendationDoc }) {
         </p>
         <p className="col-span-2 flex items-center gap-2.5 text-sm text-ink-muted sm:col-span-1 sm:col-start-2">
           <ByAvatar rec={rec} />
-          <Link
-            href={`/u/${rec.author.handle}`}
-            className="link text-ink"
-          >
-            @{rec.author.handle}
-          </Link>
+          <ByLink rec={rec} />
           <Timestamp at={rec.createdAt} />
         </p>
       </div>
@@ -290,7 +302,12 @@ export function RecommendationCard({ rec }: { rec: RecommendationDoc }) {
                     <CommentAvatar comment={comment} />
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-3 text-sm text-ink-muted">
-                        <span>@{comment.author.handle}</span>
+                        <span>
+                          <LiveHandle
+                            uid={comment.uid}
+                            stamped={comment.author.handle}
+                          />
+                        </span>
                         <Timestamp at={comment.createdAt} />
                       </p>
                       <p className="mt-1 text-ink">{comment.body}</p>
@@ -300,7 +317,14 @@ export function RecommendationCard({ rec }: { rec: RecommendationDoc }) {
                         type="button"
                         className={iconButtonClass}
                         aria-label={`Delete comment by @${comment.author.handle}`}
-                        onClick={() => void deleteComment(db, rec.id, comment.id)}
+                        onClick={() => {
+                          setActionError(null);
+                          deleteComment(db, rec.id, comment.id).catch(() =>
+                            setActionError(
+                              "Deleting didn't go through. Try again in a moment.",
+                            ),
+                          );
+                        }}
                       >
                         <Trash2 aria-hidden="true" className="size-4" />
                       </button>

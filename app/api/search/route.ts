@@ -35,6 +35,9 @@ export async function GET(request: Request): Promise<NextResponse> {
       { status: 400 },
     );
   }
+  if (q.length > 100) {
+    return NextResponse.json({ error: "Search is too long." }, { status: 400 });
+  }
   if (!isMediaCategory(category)) {
     return NextResponse.json({ error: "Unknown category." }, { status: 400 });
   }
@@ -79,6 +82,12 @@ export async function GET(request: Request): Promise<NextResponse> {
         { status: 502 },
       );
     }
-    throw error;
+    // A timeout, a network failure or a malformed upstream body: still
+    // the upstream's trouble, not a bare 500.
+    console.error(error);
+    return NextResponse.json(
+      { error: "The upstream library is having trouble. Try again shortly." },
+      { status: 502 },
+    );
   }
 }

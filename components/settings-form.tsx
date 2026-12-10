@@ -172,7 +172,8 @@ export function SettingsForm({ profile }: { profile: UserProfile }) {
               />
             </div>
             <p id="handle-help" className="mt-2 text-xs text-ink-muted">
-              Changing your handle breaks links to your old address.
+              Changing your handle breaks links to your old address, and
+              someone else can then claim the old one.
             </p>
           </div>
 

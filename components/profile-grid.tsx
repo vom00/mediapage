@@ -17,7 +17,13 @@ import { CATEGORY_LABELS, CATEGORY_ORDER } from "@/lib/categories";
 import { db } from "@/lib/firebase/client";
 import { PROFILE_REC_LIMIT, type RecommendationDoc } from "@/lib/recommendations";
 import { PIECE_ASPECT } from "@/lib/shelf-piece";
-import { SHELF_PREVIEW_COUNT, WATCHLIST, type ShelfKey } from "@/lib/shelves";
+import {
+  pickKey,
+  readPicks,
+  SHELF_PREVIEW_COUNT,
+  WATCHLIST,
+  type ShelfKey,
+} from "@/lib/shelves";
 import type { MediaItem } from "@/lib/types";
 
 // The compact, one-page alternative to the stacked shelves: the
@@ -40,7 +46,7 @@ function useShelf(uid: string, shelfKey: ShelfKey): MediaItem[] {
       (snap) => {
         setPicks(
           snap.exists()
-            ? ((snap.data() as { picks?: MediaItem[] }).picks ?? [])
+            ? readPicks((snap.data() as { picks?: unknown }).picks)
             : [],
         );
       },
@@ -124,9 +130,9 @@ function CompactShelf({
   return (
     <section aria-labelledby={`grid-${shelfKey}`}>
       <div className="flex items-baseline gap-3">
-        <h3 id={`grid-${shelfKey}`} className="text-xl font-medium">
+        <h2 id={`grid-${shelfKey}`} className="text-xl font-medium">
           {label}
-        </h3>
+        </h2>
         {picks.length > 0 ? (
           <span className="font-label text-xs text-ink-muted">
             {picks.length}
@@ -135,7 +141,7 @@ function CompactShelf({
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {visible.map((item) => (
-          <CoverTile key={item.id} item={item} aspect={aspect} />
+          <CoverTile key={pickKey(item)} item={item} aspect={aspect} />
         ))}
         {extra > 0 ? (
           <MoreTile
@@ -145,12 +151,10 @@ function CompactShelf({
             onClick={() => setExpanded(true)}
           />
         ) : null}
-        {picks.length === 0 ? (
-          isOwner ? (
-            <AddTile href={addHref} aspect={aspect} />
-          ) : (
-            <p className="text-sm text-ink-muted">Nothing here yet.</p>
-          )
+        {isOwner ? (
+          <AddTile href={addHref} aspect={aspect} />
+        ) : picks.length === 0 ? (
+          <p className="text-sm text-ink-muted">Nothing here yet.</p>
         ) : null}
       </div>
       {expanded ? (
@@ -195,9 +199,9 @@ function CompactRecommendations({
   return (
     <section aria-labelledby="grid-recs">
       <div className="flex items-baseline gap-3">
-        <h3 id="grid-recs" className="text-xl font-medium">
+        <h2 id="grid-recs" className="text-xl font-medium">
           Recommendations
-        </h3>
+        </h2>
       </div>
       {recs === null ? (
         <div aria-hidden="true" className="skeleton mt-3 h-16 w-full" />

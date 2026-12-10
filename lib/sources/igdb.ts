@@ -15,6 +15,7 @@ import type { MediaItem } from "@/lib/types";
 import {
   PLACEHOLDER_COVER,
   SourceUpstreamError,
+  UPSTREAM_TIMEOUT_MS,
   type SearchPage,
 } from "@/lib/sources/types";
 
@@ -67,7 +68,11 @@ async function accessToken(): Promise<string> {
   url.searchParams.set("client_secret", process.env.IGDB_CLIENT_SECRET ?? "");
   url.searchParams.set("grant_type", "client_credentials");
 
-  const res = await fetch(url, { method: "POST", cache: "no-store" });
+  const res = await fetch(url, {
+    method: "POST",
+    cache: "no-store",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
   if (!res.ok) {
     throw new SourceUpstreamError("IGDB", res.status);
   }
@@ -142,6 +147,7 @@ export async function searchGames(
     },
     body,
     cache: "no-store",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new SourceUpstreamError("IGDB", res.status);

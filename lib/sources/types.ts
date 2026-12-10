@@ -27,3 +27,8 @@ export class SourceUpstreamError extends Error {
 // Cover used whenever a source has no artwork; never ship an empty
 // imageUrl.
 export const PLACEHOLDER_COVER = "/covers/placeholder.svg";
+
+// Upper bound on any one upstream call. Without it a hung source holds
+// the search until the serverless function times out, and on merged
+// shelves (Shows, Books) it stalls every other source with it.
+export const UPSTREAM_TIMEOUT_MS = 8000;

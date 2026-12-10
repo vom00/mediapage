@@ -4,7 +4,11 @@
 // art (600x900), which fits the game-case shelf piece exactly.
 
 import type { MediaItem } from "@/lib/types";
-import { SourceUpstreamError, type SearchPage } from "@/lib/sources/types";
+import {
+  SourceUpstreamError,
+  UPSTREAM_TIMEOUT_MS,
+  type SearchPage,
+} from "@/lib/sources/types";
 
 interface SteamSearchItem {
   type: string; // "app" | "bundle" | "sub" | ...
@@ -51,7 +55,10 @@ export async function searchGames(
   url.searchParams.set("cc", "us");
   url.searchParams.set("l", "en");
 
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await fetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new SourceUpstreamError("Steam", response.status);
   }

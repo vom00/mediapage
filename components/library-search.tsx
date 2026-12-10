@@ -3,6 +3,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   CARD_INFO_HEIGHT,
@@ -86,10 +87,13 @@ function EmptyShelf() {
 
 export function LibrarySearch({
   initialCategory,
+  initialQuery = "",
 }: {
   initialCategory?: MediaCategory;
+  initialQuery?: string;
 }) {
-  const [rawQuery, setRawQuery] = useState("");
+  const router = useRouter();
+  const [rawQuery, setRawQuery] = useState(initialQuery);
   const [category, setCategory] = useState<MediaCategory>(
     initialCategory ?? "movie",
   );
@@ -99,6 +103,36 @@ export function LibrarySearch({
   const indicatorAt = hovered ?? category;
   const [selectedItem, setSelectedItem] = useState<MediaItem | null>(null);
   const query = useDebouncedValue(rawQuery.trim(), 300);
+
+  // A nav link or Back/Forward to another /library URL re-renders this
+  // page with new props without remounting it, so follow the URL when
+  // the props change. (Our own replace below lands here too, with the
+  // values we already hold, which changes nothing.)
+  const [prevInitial, setPrevInitial] = useState({
+    category: initialCategory,
+    query: initialQuery,
+  });
+  if (
+    initialCategory !== prevInitial.category ||
+    initialQuery !== prevInitial.query
+  ) {
+    setPrevInitial({ category: initialCategory, query: initialQuery });
+    if (initialCategory && initialCategory !== category) {
+      setCategory(initialCategory);
+    }
+    if (initialQuery !== query) setRawQuery(initialQuery);
+  }
+
+  // Mirror the shelf and the (debounced) search into the URL, so reload,
+  // Back and a shared link all land on the same results. Replace, not
+  // push: typing must not fill the history with one entry per word.
+  useEffect(() => {
+    const params = new URLSearchParams({ category });
+    if (query) params.set("q", query);
+    const next = `?${params}`;
+    if (next === window.location.search) return;
+    router.replace(`/library${next}`, { scroll: false });
+  }, [category, query, router]);
 
   const {
     data,
