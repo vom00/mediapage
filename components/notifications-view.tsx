@@ -16,6 +16,7 @@ import {
 } from "@/lib/notifications";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { useAvatarUrl } from "@/lib/use-avatar";
+import { useLiveHandle } from "@/lib/use-live-handle";
 
 // The follow-edge stamp omits data-URL avatars, so hydrate the actor's
 // picture from their live profile (falling back to initials if it is
@@ -35,6 +36,37 @@ function Avatar({
       className="size-12 shrink-0 rounded-full border border-edge bg-surface-raised text-lg"
     />
   );
+}
+
+// The edge's stamped handle goes stale when the actor changes handle, so
+// link and show their current one (see use-live-handle.ts).
+function ActorLink({
+  actorUid,
+  actor,
+  className,
+  children,
+}: {
+  actorUid: string;
+  actor: AppNotification["actor"];
+  className: string;
+  children: React.ReactNode;
+}) {
+  const handle = useLiveHandle(actorUid, actor.handle);
+  return (
+    <Link href={`/u/${handle}`} className={className}>
+      {children}
+    </Link>
+  );
+}
+
+function ActorHandle({
+  actorUid,
+  actor,
+}: {
+  actorUid: string;
+  actor: AppNotification["actor"];
+}) {
+  return <>@{useLiveHandle(actorUid, actor.handle)}</>;
 }
 
 function when(createdAt: Timestamp | null): string {
@@ -131,8 +163,9 @@ export function NotificationsView() {
                 key={req.actorUid}
                 className="flex min-h-[4.5rem] flex-wrap items-center gap-x-4 gap-y-3 border-b border-edge py-3"
               >
-                <Link
-                  href={`/u/${req.actor.handle}`}
+                <ActorLink
+                  actorUid={req.actorUid}
+                  actor={req.actor}
                   className="flex min-w-0 flex-[1_1_100%] items-center gap-4 sm:flex-[1_1_0%]"
                 >
                   <Avatar actorUid={req.actorUid} actor={req.actor} />
@@ -141,10 +174,11 @@ export function NotificationsView() {
                       {req.actor.displayName}
                     </span>
                     <span className="block truncate font-label text-xs text-ink-muted">
-                      @{req.actor.handle} · wants to follow you
+                      <ActorHandle actorUid={req.actorUid} actor={req.actor} />{" "}
+                      · wants to follow you
                     </span>
                   </span>
-                </Link>
+                </ActorLink>
                 <div className="flex shrink-0 gap-3">
                   <button
                     type="button"
@@ -181,8 +215,9 @@ export function NotificationsView() {
                 key={f.actorUid}
                 className="border-b border-edge"
               >
-                <Link
-                  href={`/u/${f.actor.handle}`}
+                <ActorLink
+                  actorUid={f.actorUid}
+                  actor={f.actor}
                   className="-mx-3 flex min-h-[4.5rem] items-center gap-4 rounded-[var(--radius-sm)] px-3 py-3 transition-colors duration-150 hover:bg-surface"
                 >
                   <Avatar actorUid={f.actorUid} actor={f.actor} />
@@ -194,7 +229,8 @@ export function NotificationsView() {
                       <span className="text-ink-muted">started following you</span>
                     </span>
                     <span className="mt-0.5 block font-label text-xs text-ink-muted">
-                      @{f.actor.handle} · {when(f.createdAt)}
+                      <ActorHandle actorUid={f.actorUid} actor={f.actor} /> ·{" "}
+                      {when(f.createdAt)}
                     </span>
                   </span>
                   {isUnread(f, prevSeenAt) ? (
@@ -202,7 +238,7 @@ export function NotificationsView() {
                       New
                     </span>
                   ) : null}
-                </Link>
+                </ActorLink>
               </li>
             ))}
           </ul>

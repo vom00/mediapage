@@ -13,6 +13,7 @@ import { db } from "@/lib/firebase/client";
 import { postRecommendation } from "@/lib/recommendations";
 import { addPick, WATCHLIST } from "@/lib/shelves";
 import type { MediaItem } from "@/lib/types";
+import { writeErrorMessage } from "@/lib/write-errors";
 
 type AddState = "idle" | "busy" | "added";
 type RecState = "closed" | "open" | "busy" | "posted";
@@ -64,7 +65,7 @@ export function MediaDetailDialog({
     } catch (err) {
       setAddState("idle");
       setError(
-        err instanceof Error ? err.message : "Something went wrong. Try again.",
+        writeErrorMessage(err),
       );
     }
   }
@@ -79,7 +80,7 @@ export function MediaDetailDialog({
     } catch (err) {
       setWatchState("idle");
       setError(
-        err instanceof Error ? err.message : "Something went wrong. Try again.",
+        writeErrorMessage(err),
       );
     }
   }
@@ -106,7 +107,7 @@ export function MediaDetailDialog({
     } catch (err) {
       setRecState("open");
       setRecError(
-        err instanceof Error ? err.message : "Something went wrong. Try again.",
+        writeErrorMessage(err),
       );
     }
   }
